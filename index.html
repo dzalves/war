@@ -6170,7 +6170,7 @@
             let guestHasConnectedOnce = false;
             let guestIsJoiningInitial = false;
             const MAX_GUEST_RECONNECTS = 4; // quedas após já ter conectado
-            const GUEST_JOIN_TIMEOUT_MS = 6500; // falha rápida na entrada inicial
+            const GUEST_JOIN_TIMEOUT_MS = 10000; // margem para o anfitrião reassumir o ID
 
             function clearGuestJoinTimeout() {
 				if (guestJoinTimeoutTimer) {
@@ -6540,11 +6540,7 @@
 				stopGuestHeartbeat();
                 if (!silent && isRoomHost) {
 					setLastHostCode(null);
-					hostConnections.forEach(c => {
-						if (c && c.open) {
-							try { c.send({ type: 'ROOM_CLOSED' }); } catch (_) {}
-						}
-					});
+					notifyHostEnded();
 				}
 
                 clearGuestReconnect();
@@ -6751,6 +6747,19 @@
                     } else if (msg.type === 'ROOM_EVENT' && msg.text) {
                         showToast(msg.text);
                     } else if (msg.type === 'ROOM_CLOSED') {
+                        stopGuestHeartbeat();
+                        if (guestConnection) {
+                            try { guestConnection.close(); } catch (_) {}
+                            guestConnection = null;
+                        }
+                        if (currentRoomCode && guestHasConnectedOnce) {
+                            showToast('Anfitrião suspendeu a sala — tentando reconectar...');
+                            scheduleGuestReconnect(currentRoomCode);
+                        } else {
+                            showToast('O anfitrião encerrou a sala');
+                            leaveRoom(true);
+                        }
+                    } else if (msg.type === 'ROOM_ENDED') {
                         showToast('O anfitrião encerrou a sala');
                         leaveRoom(true);
                     }
@@ -6979,6 +6988,15 @@
 				hostConnections.forEach(c => {
 					if (c && c.open) {
 						try { c.send({ type: 'ROOM_CLOSED' }); } catch (_) {}
+					}
+				});
+			}
+
+			function notifyHostEnded() {
+				if (!isRoomHost || !currentRoomCode) return;
+				hostConnections.forEach(c => {
+					if (c && c.open) {
+						try { c.send({ type: 'ROOM_ENDED' }); } catch (_) {}
 					}
 				});
 			}
