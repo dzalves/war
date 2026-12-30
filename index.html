@@ -6156,6 +6156,7 @@
             // SINCRONIZAÇÃO EM TEMPO REAL (PEERJS WEBRTC)
             // =========================================================
             const ROOM_PREFIX = 'war-companion-br-';
+            const hostReclaimTimers = new WeakMap();
             let peerInstance = null;
             let hostConnections = [];
             let guestConnection = null;
@@ -6457,7 +6458,18 @@
 				const code = currentRoomCode || (isRoomHost ? getLastHostCode() : '');
 				if (!code) return;
 				if (isRoomHost || (!currentRoomCode && getLastHostCode())) {
-					if (!peerInstance || peerInstance.destroyed || peerInstance.disconnected) {
+					if (peerInstance && !peerInstance.destroyed && peerInstance.disconnected && typeof peerInstance.reconnect === 'function') {
+						currentRoomCode = code;
+						isRoomHost = true;
+						saveSessionRoom();
+						updateRoomUI();
+						try {
+							peerInstance.reconnect();
+							return;
+						} catch (_) {}
+					}
+					if (!peerInstance || peerInstance.destroyed) {
+						createHostRoom._retryCount = 0;
 						createHostRoom(code);
 					}
 				}
@@ -6547,6 +6559,11 @@
                 hostConnections.forEach(c => { try { c.close(); } catch (_) {} });
                 hostConnections = [];
                 if (peerInstance) {
+                    const reclaimTimer = hostReclaimTimers.get(peerInstance);
+                    if (reclaimTimer) {
+                        clearTimeout(reclaimTimer);
+                        hostReclaimTimers.delete(peerInstance);
+                    }
                     try { peerInstance.destroy(); } catch (_) {}
                     peerInstance = null;
                 }
@@ -6597,15 +6614,19 @@
                     return;
                 }
                 leaveRoom(true);
-                const code = customCode || String(Math.floor(1000 + Math.random() * 9000));
+                const requestedCode = customCode ? String(customCode).trim().toUpperCase() : null;
+                const retryCount = Number(createHostRoom._retryCount || 0);
+                const code = requestedCode || String(Math.floor(1000 + Math.random() * 9000));
                 currentRoomCode = code;
                 isRoomHost = true;
                 saveSessionRoom();
                 setLastHostCode(code);
                 updateRoomUI();
 
-                peerInstance = new Peer(ROOM_PREFIX + code);
+                const peer = new Peer(ROOM_PREFIX + code);
+                peerInstance = peer;
                 peerInstance.on('open', () => {
+                    createHostRoom._retryCount = 0;
                     sendHelloToRoom();
                     renderRoomMembers();
                     updateRoomUI();
@@ -6653,9 +6674,33 @@
                     });
                 });
                 peerInstance.on('error', (err) => {
+                    if (peerInstance !== peer) return;
                     if (err && err.type === 'unavailable-id') {
-                        createHostRoom(); // Tenta outro código se colidir
+                        if (requestedCode && retryCount < 4) {
+                            const nextRetry = retryCount + 1;
+                            const delayMs = 900 * nextRetry;
+                            showToast(`Aguardando liberar a sala ${requestedCode} (${nextRetry}/4)...`);
+                            const reclaimTimer = setTimeout(() => {
+                                if (!isRoomHost || currentRoomCode !== requestedCode) return;
+                                createHostRoom._retryCount = nextRetry;
+                                createHostRoom(requestedCode);
+                            }, delayMs);
+                            hostReclaimTimers.set(peer, reclaimTimer);
+                            return;
+                        }
+                        if (requestedCode) {
+                            createHostRoom._retryCount = 0;
+                            showToast(`Sala ${requestedCode} ainda em uso no servidor`);
+                            currentRoomCode = null;
+                            isRoomHost = false;
+                            saveSessionRoom();
+                            updateRoomUI();
+                            return;
+                        }
+                        createHostRoom._retryCount = 0;
+                        createHostRoom(); // Tenta outro código se colidir na criação inicial
                     } else {
+                        createHostRoom._retryCount = 0;
                         showToast('Erro na conexão da sala');
                         leaveRoom(true);
                     }
@@ -6940,7 +6985,7 @@
 
 			window.addEventListener('pagehide', () => {
 				if (isRoomHost) {
-					leaveRoom(true);
+					notifyHostClosing();
 				}
 			});
 			
