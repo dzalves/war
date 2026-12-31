@@ -1,8 +1,10 @@
+//Parte 1/3 (linhas 1–1226)
 (() => {
 	'use strict';
 
 	const APP_VERSION = 'v2026.12.29-build0059';
 	const STORAGE_KEY = 'war_companion_v2';
+	const PREFS_STORAGE_KEY = 'war_companion_prefs_v1';
 	const HOLD_UNLOCK_MS = 650;
 	const BATTLE_HISTORY_LIMIT = 20;
 	const DEBUG_LOG_LIMIT = 150;
@@ -15,6 +17,52 @@
 		green: 'Verde',
 		yellow: 'Amarelo'
 	};
+
+	const DEFAULT_PREFS = {
+		v: 1,
+		soundEnabled: true,
+		vibrateEnabled: true,
+		battleEffectsEnabled: true,
+		debugLogEnabled: false,
+		debugLog: []
+	};
+
+	function normalizePrefs(rawPrefs, fallbackSource = null) {
+		const p = rawPrefs && typeof rawPrefs === 'object' ? rawPrefs : {};
+		const fb = fallbackSource && typeof fallbackSource === 'object' ? fallbackSource : {};
+		const pickBool = (key, defVal) => {
+			if (typeof p[key] === 'boolean') return p[key];
+			if (typeof fb[key] === 'boolean') return fb[key];
+			return defVal;
+		};
+		const rawLogs = Array.isArray(p.debugLog)
+			? p.debugLog
+			: (Array.isArray(fb.debugLog) ? fb.debugLog : []);
+		return {
+			v: 1,
+			soundEnabled: pickBool('soundEnabled', DEFAULT_PREFS.soundEnabled),
+			vibrateEnabled: pickBool('vibrateEnabled', DEFAULT_PREFS.vibrateEnabled),
+			battleEffectsEnabled: pickBool('battleEffectsEnabled', DEFAULT_PREFS.battleEffectsEnabled),
+			debugLogEnabled: Boolean(p.debugLogEnabled ?? fb.debugLogEnabled ?? false),
+			debugLog: rawLogs.filter(x => x && typeof x === 'object').slice(0, DEBUG_LOG_LIMIT)
+		};
+	}
+
+	function loadPrefs(legacyParsedState = null) {
+		try {
+			const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+			if (raw) return normalizePrefs(JSON.parse(raw), legacyParsedState);
+		} catch (_) {}
+		return normalizePrefs(null, legacyParsedState);
+	}
+
+	function savePrefs(nextPrefs = prefs) {
+		try {
+			const normalized = normalizePrefs(nextPrefs);
+			prefs = normalized;
+			localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(normalized));
+		} catch (_) {}
+	}
 
 	function escapeHtml(str) {
 		return String(str || '').replace(/[&<>"']/g, ch => ({
@@ -174,8 +222,8 @@
 	}
 
 	function logAction(action, detail = '') {
-		if (!state.debugLogEnabled) return;
-		if (!Array.isArray(state.debugLog)) state.debugLog = [];
+		if (!prefs.debugLogEnabled) return;
+		if (!Array.isArray(prefs.debugLog)) prefs.debugLog = [];
 		const d = new Date();
 		const ts = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
 		const entry = {
@@ -188,16 +236,17 @@
 			hasPreSort: Boolean(state.preSort),
 			hasResult: Boolean(state.battleResult)
 		};
-		state.debugLog.unshift(entry);
-		if (state.debugLog.length > DEBUG_LOG_LIMIT) {
-			state.debugLog.length = DEBUG_LOG_LIMIT;
+		prefs.debugLog.unshift(entry);
+		if (prefs.debugLog.length > DEBUG_LOG_LIMIT) {
+			prefs.debugLog.length = DEBUG_LOG_LIMIT;
 		}
+		savePrefs(prefs);
 		updateDebugUI();
 	}
 
 	function updateBattleEffectsUI() {
 		const chkFx = document.getElementById('chk-battle-effects');
-		if (chkFx) chkFx.checked = Boolean(state.battleEffectsEnabled);
+		if (chkFx) chkFx.checked = Boolean(prefs.battleEffectsEnabled);
 	}
 
 	function updateDebugUI() {
@@ -205,15 +254,15 @@
 		const cnt = document.getElementById('debug-log-count');
 		const btnCopy = document.getElementById('btn-debug-copy');
 		const btnClear = document.getElementById('btn-debug-clear');
-		if (chk) chk.checked = Boolean(state.debugLogEnabled);
-		const len = Array.isArray(state.debugLog) ? state.debugLog.length : 0;
-		if (cnt) cnt.textContent = `${len} evento${len === 1 ? '' : 's'}${state.debugLogEnabled ? ' (gravando)' : ''}`;
+		if (chk) chk.checked = Boolean(prefs.debugLogEnabled);
+		const len = Array.isArray(prefs.debugLog) ? prefs.debugLog.length : 0;
+		if (cnt) cnt.textContent = `${len} evento${len === 1 ? '' : 's'}${prefs.debugLogEnabled ? ' (gravando)' : ''}`;
 		if (btnCopy) btnCopy.disabled = len === 0;
 		if (btnClear) btnClear.disabled = len === 0;
 	}
 
 	function copyDebugLog() {
-		const items = Array.isArray(state.debugLog) ? state.debugLog : [];
+		const items = Array.isArray(prefs.debugLog) ? prefs.debugLog : [];
 		if (items.length === 0) return;
 		const lines = [
 			`War Companion ${APP_VERSION} - Log de ações (${items.length} eventos, mais recente primeiro)`,
@@ -273,12 +322,7 @@
 			unsortedView: false,
 			preSort: null,
 			battleResult: null,
-			soundEnabled: true,
-			vibrateEnabled: true,
-			battleEffectsEnabled: true,
 			battleFxKind: null,
-			debugLogEnabled: false,
-			debugLog: [],
 			match: defaultMatch()
 		};
 	}
@@ -352,9 +396,6 @@
 				turns: Number.isInteger(rawMatch.turns) && rawMatch.turns >= 0 ? rawMatch.turns : 0
 			};
 
-			const soundEnabled = typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true;
-			const vibrateEnabled = typeof parsed.vibrateEnabled === 'boolean' ? parsed.vibrateEnabled : true;
-			const battleEffectsEnabled = typeof parsed.battleEffectsEnabled === 'boolean' ? parsed.battleEffectsEnabled : true;
 			const battleHistory = normalizeBattleHistory(parsed.battleHistory);
 			const rawPreSort = parsed.preSort;
 			const validPreSort = (
@@ -382,17 +423,24 @@
 			const battleFxKind = validFxKinds.includes(rawFx)
 				? rawFx
 				: null;
-			const debugLogEnabled = Boolean(parsed.debugLogEnabled);
-			const debugLog = Array.isArray(parsed.debugLog)
-				? parsed.debugLog.filter(x => x && typeof x === 'object').slice(0, DEBUG_LOG_LIMIT)
-				: [];
-			return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, soundEnabled, vibrateEnabled, battleEffectsEnabled, battleFxKind, debugLogEnabled, debugLog, match };
+			return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, match };
 		} catch (err) {
 			return defaultState();
 		}
 	}
 
+	let legacyStateCache = null;
+	try {
+		const rawLegacy = localStorage.getItem(STORAGE_KEY);
+		if (rawLegacy) legacyStateCache = JSON.parse(rawLegacy);
+	} catch (_) {}
+
 	let state = loadState();
+	let prefs = loadPrefs(legacyStateCache);
+	if (!localStorage.getItem(PREFS_STORAGE_KEY)) {
+		savePrefs(prefs);
+	}
+	legacyStateCache = null;
 
 	// =========================================================
 	// MOTOR DE ÁUDIO OFFLINE (WEB AUDIO API)
@@ -416,7 +464,7 @@
 	let audioCtx = null;
 
 	function getAudioCtx() {
-		if (!state.soundEnabled) return null;
+		if (!prefs.soundEnabled) return null;
 		try {
 			const Ctx = window.AudioContext || window.webkitAudioContext;
 			if (!Ctx) return null;
@@ -486,7 +534,7 @@
 
 	function playSound(name) {
 		vibrateAction(name);
-		if (!state.soundEnabled) return;
+		if (!prefs.soundEnabled) return;
 		switch (name) {
 			case 'die': {
 				const jitter = 0.94 + Math.random() * 0.12;
@@ -659,7 +707,7 @@
 	}
 
 	function vibratePattern(pattern) {
-		if (!state.vibrateEnabled || !supportsVibration()) return false;
+		if (!prefs.vibrateEnabled || !supportsVibration()) return false;
 		try {
 			return Boolean(navigator.vibrate(pattern));
 		} catch (err) {
@@ -668,7 +716,7 @@
 	}
 
 	function vibrateAction(name) {
-		if (!state.vibrateEnabled) return;
+		if (!prefs.vibrateEnabled) return;
 		const pattern = VIBRATE_PATTERNS[name];
 		if (pattern !== undefined) vibratePattern(pattern);
 	}
@@ -687,8 +735,8 @@
 	function updateAudioVibrateButton() {
 		const btn = document.getElementById('btn-sound');
 		if (!btn) return;
-		const sOn = Boolean(state.soundEnabled);
-		const vOn = Boolean(state.vibrateEnabled);
+		const sOn = Boolean(prefs.soundEnabled);
+		const vOn = Boolean(prefs.vibrateEnabled);
 
 		btn.classList.remove('active', 'vibrate-only', 'muted');
 
@@ -716,13 +764,13 @@
 	}
 
 	function cycleAudioVibrateMode() {
-		const sOn = Boolean(state.soundEnabled);
-		const vOn = Boolean(state.vibrateEnabled);
+		const sOn = Boolean(prefs.soundEnabled);
+		const vOn = Boolean(prefs.vibrateEnabled);
 
 		if (sOn && vOn) {
 			// 1. Som + Vibração -> 2. Só Som
-			state.soundEnabled = true;
-			state.vibrateEnabled = false;
+			prefs.soundEnabled = true;
+			prefs.vibrateEnabled = false;
 			if (supportsVibration()) {
 				try { navigator.vibrate(0); } catch (_) {}
 			}
@@ -730,27 +778,27 @@
 			showToast('Modo: Apenas Som');
 		} else if (sOn && !vOn) {
 			// 2. Só Som -> 3. Só Vibração
-			state.soundEnabled = false;
-			state.vibrateEnabled = true;
+			prefs.soundEnabled = false;
+			prefs.vibrateEnabled = true;
 			vibratePattern([18, 25, 18]);
 			showToast('Modo: Apenas Vibração');
 		} else if (!sOn && vOn) {
 			// 3. Só Vibração -> 4. Nenhum
-			state.soundEnabled = false;
-			state.vibrateEnabled = false;
+			prefs.soundEnabled = false;
+			prefs.vibrateEnabled = false;
 			if (supportsVibration()) {
 				try { navigator.vibrate(0); } catch (_) {}
 			}
 			showToast('Modo: Nenhum (Silencioso)');
 		} else {
 			// 4. Nenhum -> 1. Som + Vibração
-			state.soundEnabled = true;
-			state.vibrateEnabled = true;
+			prefs.soundEnabled = true;
+			prefs.vibrateEnabled = true;
 			playSound('turn');
 			showToast('Modo: Som + Vibração');
 		}
 
-		saveState();
+		savePrefs(prefs);
 		updateAudioVibrateButton();
 	}
 
@@ -1223,13 +1271,13 @@
 
 		return svg;
 	}
-
+	//Parte 2/3 (linhas 1227–2399)
 	function applyCrackedDice(kind) {
 		document.querySelectorAll('.die-crack-svg').forEach(n => n.remove());
 		document.querySelectorAll('.die.cracked-yellow, .die.cracked-red').forEach(d => {
 			d.classList.remove('cracked-yellow', 'cracked-red');
 		});
-		if (!kind || !state.battleEffectsEnabled) return;
+		if (!kind || !prefs.battleEffectsEnabled) return;
 
 		const targetColor = (kind === 'massacre' || kind === 'blitzkrieg' || kind === 'esmagadora')
 			? 'yellow'
@@ -1297,7 +1345,7 @@
 	}
 
 	function triggerSpecialBattleEffect(kind, delayMs = 0, persist = true) {
-		if (!kind || !state.battleEffectsEnabled) return;
+		if (!kind || !prefs.battleEffectsEnabled) return;
 		if (specialFxTimer) {
 			clearTimeout(specialFxTimer);
 			specialFxTimer = null;
@@ -1439,7 +1487,7 @@
 		banner.classList.remove('fx-massacre', 'fx-blindado', 'fx-blitzkrieg', 'fx-muralha', 'fx-fiasco', 'fx-esmagadora', 'fx-davi', 'fx-milagre', 'fx-humilhacao', 'fx-conquista', 'fx-stalingrado');
 		if (lockedResult && lockedResult.duelsCount > 0) {
 			banner.classList.add('show');
-			if (state.battleFxKind && state.battleEffectsEnabled && BATTLE_FX_META[state.battleFxKind]) {
+			if (state.battleFxKind && prefs.battleEffectsEnabled && BATTLE_FX_META[state.battleFxKind]) {
 				banner.classList.add(BATTLE_FX_META[state.battleFxKind].bannerClass);
 			}
 			summary.innerHTML =
@@ -1510,7 +1558,7 @@
 		prevLossMarkers.atk = [...nextLossMarkers.atk];
 		prevLossMarkers.def = [...nextLossMarkers.def];
 		updateResetButtonState();
-		if (lockedResult && lockedResult.duelsCount > 0 && state.battleFxKind && state.battleEffectsEnabled) {
+		if (lockedResult && lockedResult.duelsCount > 0 && state.battleFxKind && prefs.battleEffectsEnabled) {
 			applyCrackedDice(state.battleFxKind);
 		} else {
 			applyCrackedDice(null);
@@ -2380,22 +2428,24 @@
 		const chkBattleFx = document.getElementById('chk-battle-effects');
 		if (chkBattleFx) {
 			chkBattleFx.addEventListener('change', () => {
-				state.battleEffectsEnabled = chkBattleFx.checked;
-				if (!state.battleEffectsEnabled) {
+				prefs.battleEffectsEnabled = chkBattleFx.checked;
+				if (!prefs.battleEffectsEnabled) {
 					if (specialFxTimer) {
 						clearTimeout(specialFxTimer);
 						specialFxTimer = null;
 					}
 					state.battleFxKind = null;
 					applyCrackedDice(null);
+					saveState();
 				}
-				saveState();
+				savePrefs(prefs);
 				updateBattleEffectsUI();
-				showToast(state.battleEffectsEnabled ? 'Efeito de batalha ativado' : 'Efeito de batalha desativado');
+				showToast(prefs.battleEffectsEnabled ? 'Efeito de batalha ativado' : 'Efeito de batalha desativado');
 			});
 		}
 		updateBattleEffectsUI();
 
+		//Parte 3/3 (linhas 2399–3586)
 		const DEMO_SCENARIOS = {
 			blitzkrieg:  { red: [6, 6, 6], yellow: [1, 1, 1] },
 			muralha:     { red: [1, 1, 1], yellow: [6, 6, 6] },
@@ -2413,8 +2463,9 @@
 		function runDemoScenario(kind, closeModal = true) {
 			const sc = DEMO_SCENARIOS[kind];
 			if (!sc) return;
-			if (!state.battleEffectsEnabled) {
-				state.battleEffectsEnabled = true;
+			if (!prefs.battleEffectsEnabled) {
+				prefs.battleEffectsEnabled = true;
+				savePrefs(prefs);
 				updateBattleEffectsUI();
 			}
 			if (closeModal) settingsModal.classList.remove('open');
@@ -2478,14 +2529,14 @@
 		const chkDebug = document.getElementById('chk-debug-log');
 		if (chkDebug) {
 			chkDebug.addEventListener('change', () => {
-				state.debugLogEnabled = chkDebug.checked;
-				if (state.debugLogEnabled) {
+				prefs.debugLogEnabled = chkDebug.checked;
+				if (prefs.debugLogEnabled) {
 					logAction('debugEnabled');
 					showToast('Log de ações ativado');
 				} else {
+					savePrefs(prefs);
 					showToast('Log de ações desativado');
 				}
-				saveState();
 				updateDebugUI();
 			});
 		}
@@ -2494,8 +2545,8 @@
 		const btnDebugClear = document.getElementById('btn-debug-clear');
 		if (btnDebugClear) {
 			btnDebugClear.addEventListener('click', () => {
-				state.debugLog = [];
-				saveState();
+				prefs.debugLog = [];
+				savePrefs(prefs);
 				updateDebugUI();
 				showToast('Log de ações limpo');
 			});
