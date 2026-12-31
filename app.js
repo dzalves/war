@@ -945,7 +945,7 @@
 			btnReset.style.color = '#ffffff';
 			btnReset.style.boxShadow = '0 0 0 3px rgba(220, 38, 38, 0.38)';
 			btnReset.title = 'Clique novamente para confirmar o reset';
-			btnReset.innerHTML = `${RESET_CONFIRM_HTML}<span style="margin-left:4px;font-size:11px;font-weight:800;">Reset?</span>`;
+			btnReset.innerHTML = `<span style="font-size:11px;font-weight:800;">Reset?</span>`;
 		} else {
 			btnReset.classList.remove('btn-confirm-reset');
 			btnReset.removeAttribute('data-confirming');
@@ -1552,6 +1552,8 @@
 		def: [false, false, false]
 	};
 
+	let peekedBattle = null;
+
 	function renderDice() {
 		const rowsContainer = document.getElementById('duel-rows');
 		const banner = document.getElementById('result-banner');
@@ -1559,16 +1561,34 @@
 
 		rowsContainer.innerHTML = '';
 
-		const lockedResult = state.battleResult;
-		const showBattleResult = Boolean(lockedResult && lockedResult.duelsCount > 0) && !isRevealPending;
-		const isUnsortedView = Boolean(state.unsortedView);
+		const isPeeking = Boolean(peekedBattle);
+		const battleCard = document.querySelector('.battle-card');
+		const peekPill = document.getElementById('history-peek-pill');
+		if (battleCard) battleCard.classList.toggle('is-history-peek', isPeeking);
+		if (peekPill) {
+			if (isPeeking) {
+				peekPill.textContent = `Histórico ${peekedBattle.label || ''}`.trim();
+				peekPill.classList.add('show');
+			} else {
+				peekPill.textContent = '';
+				peekPill.classList.remove('show');
+			}
+		}
+		
+		const lockedResult = isPeeking ? peekedBattle.battleResult : state.battleResult;
+		const showBattleResult = Boolean(lockedResult && lockedResult.duelsCount > 0) && (isPeeking || !isRevealPending);
+		const isUnsortedView = !isPeeking && Boolean(state.unsortedView);
 		const nextLossMarkers = {
 			atk: [false, false, false],
 			def: [false, false, false]
 		};
 
-		const displayRed = (isUnsortedView && state.preSort) ? state.preSort.red : state.red;
-		const displayYellow = (isUnsortedView && state.preSort) ? state.preSort.yellow : state.yellow;
+		const displayRed = isPeeking
+			? peekedBattle.red
+			: ((isUnsortedView && state.preSort) ? state.preSort.red : state.red);
+		const displayYellow = isPeeking
+			? peekedBattle.yellow
+			: ((isUnsortedView && state.preSort) ? state.preSort.yellow : state.yellow);
 
 		for (let i = 0; i < 3; i++) {
 			const r = displayRed[i];
@@ -1631,12 +1651,13 @@
 			rowsContainer.appendChild(row);
 		}
 
+		const activeFx = isPeeking ? peekedBattle.fx : state.battleFxKind;
 		const specialPill = document.getElementById('result-special-pill');
 		banner.classList.remove('fx-massacre', 'fx-blindado', 'fx-blitzkrieg', 'fx-muralha', 'fx-fiasco', 'fx-esmagadora', 'fx-davi', 'fx-milagre', 'fx-humilhacao', 'fx-conquista', 'fx-stalingrado');
 		if (showBattleResult) {
 			banner.classList.add('show');
-			if (state.battleFxKind && prefs.battleEffectsEnabled && BATTLE_FX_META[state.battleFxKind]) {
-				banner.classList.add(BATTLE_FX_META[state.battleFxKind].bannerClass);
+			if (activeFx && prefs.battleEffectsEnabled && BATTLE_FX_META[activeFx]) {
+				banner.classList.add(BATTLE_FX_META[activeFx].bannerClass);
 			}
 			summary.innerHTML =
 				buildLossCapsule('atk', 'ATK', lockedResult.atkLoss) +
@@ -1665,8 +1686,8 @@
 
 		const btnSort = document.getElementById('btn-sort');
 		if (btnSort) {
-			const anyActive = [...state.red, ...state.yellow].some(v => v !== null);
-			if (state.sorted && state.preSort) {
+			const anyActive = [...displayRed, ...displayYellow].some(v => v !== null);
+			if (!isPeeking && state.sorted && state.preSort) {
 				btnSort.disabled = false;
 				btnSort.classList.remove('btn-primary');
 				btnSort.classList.add('btn-secondary');
@@ -1678,7 +1699,7 @@
 					${isUnsortedView ? 'Vendo ordem original...' : 'Segure p/ ver a ordem original'}
 				`;
 				btnSort.setAttribute('aria-label', 'Segure para visualizar a ordem original dos dados');
-			} else if (state.sorted && !state.preSort && !state.unsortedView) {
+			} else if (!isPeeking && state.sorted && !state.preSort && !state.unsortedView) {
 				btnSort.disabled = true;
 				btnSort.classList.remove('btn-secondary');
 				btnSort.classList.add('btn-primary');
@@ -1690,7 +1711,7 @@
 				`;
 				btnSort.setAttribute('aria-label', 'Dados já ordenados pelo Rolar Tudo');
 			} else {
-				btnSort.disabled = !anyActive;
+				btnSort.disabled = isPeeking || !anyActive;
 				btnSort.classList.remove('btn-secondary');
 				btnSort.classList.add('btn-primary');
 				btnSort.innerHTML = `
@@ -1707,7 +1728,7 @@
 		prevLossMarkers.def = [...nextLossMarkers.def];
 		updateResetButtonState();
 		if (isResetConfirming) syncResetConfirmVisual();
-		if (showBattleResult && state.battleFxKind && prefs.battleEffectsEnabled) {
+		if (!isPeeking && showBattleResult && state.battleFxKind && prefs.battleEffectsEnabled) {
 			applyCrackedDice(state.battleFxKind);
 		} else {
 			applyCrackedDice(null);
@@ -2160,6 +2181,48 @@
 		const clearBtn = document.getElementById('btn-battle-hist-clear');
 		if (!listEl || !countEl || !clearBtn) return;
 
+		if (!listEl.dataset.peekBound) {
+			listEl.dataset.peekBound = '1';
+
+			const endPeek = () => {
+				if (!peekedBattle) return;
+				peekedBattle = null;
+				renderDice();
+			};
+
+			listEl.addEventListener('pointerdown', (e) => {
+				if (e.pointerType === 'mouse' && e.button !== 0) return;
+				if (document.querySelector('.die.rolling')) return;
+				const card = e.target.closest('.battle-hist-item[data-idx]');
+				if (!card) return;
+				const item = state.battleHistory?.[Number(card.dataset.idx)];
+				if (!item || (!Array.isArray(item.red) && !Array.isArray(item.yellow))) return;
+
+				try { card.setPointerCapture(e.pointerId); } catch (_) {}
+
+				const red = [0, 1, 2].map(i => item.red?.[i] ?? null);
+				const yellow = [0, 1, 2].map(i => item.yellow?.[i] ?? null);
+				const computed = (item.duels > 0 && typeof computeBattleResult === 'function')
+					? computeBattleResult(red, yellow)
+					: null;
+
+				peekedBattle = {
+					red,
+					yellow,
+					fx: item.fx || null,
+					battleResult: computed || (item.duels > 0
+						? { duelsCount: item.duels, atkLoss: item.atkLoss || 0, defLoss: item.defLoss || 0, duels: null }
+						: null)
+				};
+				playSound('undo');
+				renderDice();
+			});
+
+			listEl.addEventListener('pointerup', endPeek);
+			listEl.addEventListener('pointercancel', endPeek);
+			listEl.addEventListener('lostpointercapture', endPeek);
+		}
+
 		const items = Array.isArray(state.battleHistory) ? state.battleHistory : [];
 		countEl.textContent = `(${items.length})`;
 		clearBtn.disabled = items.length === 0;
@@ -2180,7 +2243,7 @@
 				: 'Sem duelo completo';
 
 			return `
-				<div class="battle-hist-item">
+				<div class="battle-hist-item" data-idx="${idx}" style="cursor:pointer;touch-action:none;">
 					<div class="battle-hist-top">
 						<span>#${items.length - idx}${timeStr}</span>
 						<span style="display:inline-flex;align-items:center;gap:4px;">
