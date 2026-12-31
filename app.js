@@ -609,129 +609,140 @@
 		} catch (err) {}
 	}
 
-	function playSound(name) {
-		vibrateAction(name);
+	function playSound(type, delaySec = 0) {
 		if (!prefs.soundEnabled) return;
-		switch (name) {
-			case 'die': {
-				const jitter = 0.94 + Math.random() * 0.12;
-				playNoiseBurst(1600 * jitter, 0.042, 0.11, 0, 1.9);
-				playTone(220 * jitter, 110 * jitter, 0.04, 'triangle', 0.045, 0);
-				break;
+		const delayMs = Math.max(0, Number(delaySec) || 0) * 1000;
+	
+		const run = () => {
+			const ctx = getAudioCtx();
+			if (!ctx) return;
+	
+			switch (type) {
+				case 'rollAll': {
+					// Pequeno jitter extra entre os "cliques" do combo
+					const jitter = Math.floor(Math.random() * 65);
+					setTimeout(() => {
+						playTone(ctx, { freq: 210, endFreq: 130, duration: 0.08, gain: 0.08, type: 'triangle' });
+					}, jitter);
+					setTimeout(() => {
+						playTone(ctx, { freq: 290, endFreq: 175, duration: 0.09, gain: 0.07, type: 'triangle' });
+					}, 55 + jitter);
+					break;
+				}
+				case 'die': {
+					const jitter = 0.94 + Math.random() * 0.12;
+					playNoiseBurst(1600 * jitter, 0.042, 0.11, 0, 1.9);
+					playTone(220 * jitter, 110 * jitter, 0.04, 'triangle', 0.045, 0);
+					break;
+				}
+				case 'sort':
+					playTone(320, 680, 0.075, 'sine', 0.055, 0);
+					playTone(760, 760, 0.035, 'triangle', 0.05, 0.07);
+					break;
+				case 'lock':
+					playTone(150, 95, 0.055, 'triangle', 0.07, 0);
+					break;
+				case 'warn':
+					playTone(440, 400, 0.06, 'sine', 0.055, 0);
+					break;
+				case 'reset':
+					playTone(420, 180, 0.12, 'sine', 0.06, 0);
+					break;
+				case 'tradeAdd':
+					playTone(523.25, 523.25, 0.065, 'sine', 0.06, 0);
+					playTone(659.25, 659.25, 0.095, 'sine', 0.07, 0.06);
+					break;
+				case 'undo':
+					playTone(420, 260, 0.07, 'sine', 0.055, 0);
+					break;
+				case 'clear':
+					playTone(240, 110, 0.13, 'triangle', 0.07, 0);
+					break;
+				case 'turn':
+					playTone(720, 560, 0.038, 'triangle', 0.05, 0);
+					break;
+				case 'matchStart':
+					playTone(440, 587.33, 0.08, 'sine', 0.06, 0);
+					break;
+				case 'matchPause':
+					playTone(440, 329.63, 0.08, 'sine', 0.055, 0);
+					break;
+				case 'matchEnd':
+					playTone(329.63, 329.63, 0.08, 'triangle', 0.055, 0);
+					playTone(220, 196, 0.15, 'triangle', 0.065, 0.085);
+					break;
+				case 'massacre':
+					// Impacto grave (sub-kick) + rajada filtrada sem agudos estridentes
+					playTone(135, 42, 0.24, 'sine', 0.16, 0);
+					playNoiseBurst(520, 0.11, 0.13, 0.01, 1.1);
+					// Acorde de poder grave (Fá/Dó / quinta encorpada)
+					playTone(110, 110, 0.22, 'sawtooth', 0.045, 0.09);
+					playTone(164.81, 164.81, 0.24, 'triangle', 0.08, 0.09);
+					// Segundo golpe de confirmação
+					playTone(146.83, 52, 0.26, 'sine', 0.14, 0.22);
+					playTone(220, 220, 0.28, 'triangle', 0.075, 0.24);
+					break;
+				case 'blindado':
+					playTone(190, 95, 0.11, 'triangle', 0.09, 0);
+					playTone(280, 140, 0.14, 'sawtooth', 0.045, 0.07);
+					playTone(140, 85, 0.16, 'triangle', 0.085, 0.15);
+					break;
+				case 'blitzkrieg':
+					playTone(165, 38, 0.32, 'sine', 0.18, 0);
+					playNoiseBurst(780, 0.16, 0.14, 0.02, 1.2);
+					playTone(220, 110, 0.22, 'sawtooth', 0.06, 0.12);
+					playTone(330, 165, 0.25, 'triangle', 0.08, 0.22);
+					break;
+				case 'muralha':
+					// Impacto de escudo maciço + acorde dourado
+					playTone(120, 48, 0.26, 'sine', 0.16, 0);
+					playNoiseBurst(620, 0.12, 0.12, 0.01, 1.3);
+					playTone(293.66, 293.66, 0.28, 'triangle', 0.09, 0.06);
+					playTone(440, 440, 0.3, 'triangle', 0.085, 0.11);
+					playTone(587.33, 587.33, 0.34, 'sine', 0.09, 0.16);
+					playTone(880, 880, 0.38, 'sine', 0.075, 0.22);
+					break;
+				case 'fiasco':
+					playTone(180, 75, 0.22, 'triangle', 0.07, 0);
+					break;
+				case 'esmagadora':
+					playTone(150, 44, 0.28, 'sine', 0.17, 0);
+					playNoiseBurst(680, 0.14, 0.13, 0.01, 1.2);
+					playTone(220, 110, 0.22, 'sawtooth', 0.055, 0.1);
+					break;
+				case 'davi':
+					playTone(392, 587.33, 0.14, 'triangle', 0.08, 0);
+					playTone(587.33, 880, 0.22, 'sine', 0.08, 0.1);
+					break;
+				case 'milagre':
+					playTone(523.25, 523.25, 0.2, 'sine', 0.08, 0);
+					playTone(659.25, 659.25, 0.24, 'triangle', 0.08, 0.08);
+					playTone(1046.5, 1046.5, 0.34, 'sine', 0.07, 0.16);
+					break;
+				case 'conquista':
+					playTone(392, 523.25, 0.09, 'triangle', 0.07, 0);
+					playTone(523.25, 659.25, 0.14, 'sine', 0.07, 0.08);
+					break;
+				case 'humilhacao':
+					playTone(220, 110, 0.18, 'sawtooth', 0.06, 0);
+					playTone(146.83, 82.41, 0.26, 'triangle', 0.08, 0.1);
+					break;
+				case 'stalingrado':
+					// Clink metálico duplo de cofre + fechamento grave
+					playTone(880, 1174.66, 0.06, 'triangle', 0.065, 0);
+					playTone(1046.5, 1396.91, 0.07, 'triangle', 0.065, 0.08);
+					playTone(140, 48, 0.28, 'sine', 0.16, 0.18);
+					playNoiseBurst(700, 0.09, 0.11, 0.18, 1.4);
+					break;
+				case 'audit':
+					playTone(587.33, 587.33, 0.06, 'sine', 0.045, 0);
+					playTone(880, 880, 0.09, 'sine', 0.045, 0.055);
+					break;
 			}
-			case 'rollAll': {
-				const delays = [0, 0.065, 0.13, 0.21, 0.29];
-				delays.forEach((d, idx) => {
-					const f = 1400 + idx * 140 + Math.random() * 180;
-					playNoiseBurst(f, 0.036, 0.085, d, 2.0);
-				});
-				playTone(150, 72, 0.09, 'triangle', 0.08, 0.34);
-				break;
-			}
-			case 'sort':
-				playTone(320, 680, 0.075, 'sine', 0.055, 0);
-				playTone(760, 760, 0.035, 'triangle', 0.05, 0.07);
-				break;
-			case 'lock':
-				playTone(150, 95, 0.055, 'triangle', 0.07, 0);
-				break;
-			case 'warn':
-				playTone(440, 400, 0.06, 'sine', 0.055, 0);
-				break;
-			case 'reset':
-				playTone(420, 180, 0.12, 'sine', 0.06, 0);
-				break;
-			case 'tradeAdd':
-				playTone(523.25, 523.25, 0.065, 'sine', 0.06, 0);
-				playTone(659.25, 659.25, 0.095, 'sine', 0.07, 0.06);
-				break;
-			case 'undo':
-				playTone(420, 260, 0.07, 'sine', 0.055, 0);
-				break;
-			case 'clear':
-				playTone(240, 110, 0.13, 'triangle', 0.07, 0);
-				break;
-			case 'turn':
-				playTone(720, 560, 0.038, 'triangle', 0.05, 0);
-				break;
-			case 'matchStart':
-				playTone(440, 587.33, 0.08, 'sine', 0.06, 0);
-				break;
-			case 'matchPause':
-				playTone(440, 329.63, 0.08, 'sine', 0.055, 0);
-				break;
-			case 'matchEnd':
-				playTone(329.63, 329.63, 0.08, 'triangle', 0.055, 0);
-				playTone(220, 196, 0.15, 'triangle', 0.065, 0.085);
-				break;
-			case 'massacre':
-				// Impacto grave (sub-kick) + rajada filtrada sem agudos estridentes
-				playTone(135, 42, 0.24, 'sine', 0.16, 0);
-				playNoiseBurst(520, 0.11, 0.13, 0.01, 1.1);
-				// Acorde de poder grave (Fá/Dó / quinta encorpada)
-				playTone(110, 110, 0.22, 'sawtooth', 0.045, 0.09);
-				playTone(164.81, 164.81, 0.24, 'triangle', 0.08, 0.09);
-				// Segundo golpe de confirmação
-				playTone(146.83, 52, 0.26, 'sine', 0.14, 0.22);
-				playTone(220, 220, 0.28, 'triangle', 0.075, 0.24);
-				break;
-			case 'blindado':
-				playTone(190, 95, 0.11, 'triangle', 0.09, 0);
-				playTone(280, 140, 0.14, 'sawtooth', 0.045, 0.07);
-				playTone(140, 85, 0.16, 'triangle', 0.085, 0.15);
-				break;
-			case 'blitzkrieg':
-				playTone(165, 38, 0.32, 'sine', 0.18, 0);
-				playNoiseBurst(780, 0.16, 0.14, 0.02, 1.2);
-				playTone(220, 110, 0.22, 'sawtooth', 0.06, 0.12);
-				playTone(330, 165, 0.25, 'triangle', 0.08, 0.22);
-				break;
-			case 'muralha':
-				// Impacto de escudo maciço + acorde dourado
-				playTone(120, 48, 0.26, 'sine', 0.16, 0);
-				playNoiseBurst(620, 0.12, 0.12, 0.01, 1.3);
-				playTone(293.66, 293.66, 0.28, 'triangle', 0.09, 0.06);
-				playTone(440, 440, 0.3, 'triangle', 0.085, 0.11);
-				playTone(587.33, 587.33, 0.34, 'sine', 0.09, 0.16);
-				playTone(880, 880, 0.38, 'sine', 0.075, 0.22);
-				break;
-			case 'fiasco':
-				playTone(180, 75, 0.22, 'triangle', 0.07, 0);
-				break;
-			case 'esmagadora':
-				playTone(150, 44, 0.28, 'sine', 0.17, 0);
-				playNoiseBurst(680, 0.14, 0.13, 0.01, 1.2);
-				playTone(220, 110, 0.22, 'sawtooth', 0.055, 0.1);
-				break;
-			case 'davi':
-				playTone(392, 587.33, 0.14, 'triangle', 0.08, 0);
-				playTone(587.33, 880, 0.22, 'sine', 0.08, 0.1);
-				break;
-			case 'milagre':
-				playTone(523.25, 523.25, 0.2, 'sine', 0.08, 0);
-				playTone(659.25, 659.25, 0.24, 'triangle', 0.08, 0.08);
-				playTone(1046.5, 1046.5, 0.34, 'sine', 0.07, 0.16);
-				break;
-			case 'conquista':
-				playTone(392, 523.25, 0.09, 'triangle', 0.07, 0);
-				playTone(523.25, 659.25, 0.14, 'sine', 0.07, 0.08);
-				break;
-			case 'humilhacao':
-				playTone(220, 110, 0.18, 'sawtooth', 0.06, 0);
-				playTone(146.83, 82.41, 0.26, 'triangle', 0.08, 0.1);
-				break;
-			case 'stalingrado':
-				// Clink metálico duplo de cofre + fechamento grave
-				playTone(880, 1174.66, 0.06, 'triangle', 0.065, 0);
-				playTone(1046.5, 1396.91, 0.07, 'triangle', 0.065, 0.08);
-				playTone(140, 48, 0.28, 'sine', 0.16, 0.18);
-				playNoiseBurst(700, 0.09, 0.11, 0.18, 1.4);
-				break;
-			case 'audit':
-				playTone(587.33, 587.33, 0.06, 'sine', 0.045, 0);
-				playTone(880, 880, 0.09, 'sine', 0.045, 0.055);
-				break;
-		}
+		};
+	
+		if (delayMs > 0) setTimeout(run, delayMs);
+		else run();
 	}
 
 	// =========================================================
@@ -1962,14 +1973,9 @@
 		saveState();
 		renderDice();
 
-		['red', 'yellow'].forEach(color => {
-			for (let i = 0; i < 3; i++) {
-				cancelDieHold(color, i, false);
-				animateDie(color, i);
-			}
-		});
-		scheduleResultReveal(620);
-		triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680);
+		const maxDelay = scheduleComboAnim(['red', 'yellow'], { cancelHold: true });
+		scheduleResultReveal(620 + maxDelay);
+		triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680 + maxDelay);
 	}
 
 	function rollSide(color) {
@@ -2032,14 +2038,11 @@
 		saveState();
 		renderDice();
 
-		for (let i = 0; i < 3; i++) {
-			cancelDieHold(color, i, false);
-			animateDie(color, i);
-		}
+		const maxDelay = scheduleComboAnim([color], { cancelHold: true });
 
 		if (state.battleResult) {
-			scheduleResultReveal(620);
-			triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680);
+			scheduleResultReveal(620 + maxDelay);
+			triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680 + maxDelay);
 		}
 	}
 
@@ -3173,7 +3176,7 @@
 		const prevFx = state.battleFxKind;
 		const prevRedArr = [...state.red];
 		const prevYellowArr = [...state.yellow];
-
+	
 		isApplyingRemoteState = true;
 		try {
 			if (Array.isArray(data.red) && data.red.length === 3) state.red = data.red;
@@ -3220,33 +3223,20 @@
 				(Array.isArray(state.yellow) && state.yellow.some(v => v !== null));
 			const isRollAction = action === 'roll_all' || action === 'roll_atk' || action === 'roll_def';
 
-			if (!hasRemoteDice || !state.battleResult) {
-				clearRevealTimer();
-			} else if (data.revealPending && isRollAction) {
-				scheduleResultReveal(680);
-			} else if (data.revealPending === false) {
-				clearRevealTimer();
-			}
-
 			renderDice();
 			renderBattleHistory();
 			renderTrades();
 			renderMatch();
 			updateRollButtonsUI();
 
+			let maxDelay = 0;
 			if (action === 'roll_all') {
 				playSound('rollAll');
-				['red', 'yellow'].forEach(c => {
-					for (let i = 0; i < 3; i++) {
-						if (state[c][i] !== null) animateDie(c, i);
-					}
-				});
+				maxDelay = scheduleComboAnim(['red', 'yellow'], { cancelHold: false });
 			} else if (action === 'roll_atk' || action === 'roll_def') {
 				const targetColor = action === 'roll_atk' ? 'red' : 'yellow';
 				playSound('rollAll');
-				for (let i = 0; i < 3; i++) {
-					if (state[targetColor][i] !== null) animateDie(targetColor, i);
-				}
+				maxDelay = scheduleComboAnim([targetColor], { cancelHold: false });
 			} else if (action === 'roll_one') {
 				const changedSlots = [];
 				for (let i = 0; i < 3; i++) {
@@ -3258,10 +3248,18 @@
 					changedSlots.forEach(([c, i]) => animateDie(c, i));
 				}
 			}
-
+	
+			if (!hasRemoteDice || !state.battleResult) {
+				clearRevealTimer();
+			} else if (data.revealPending && isRollAction) {
+				scheduleResultReveal(680 + maxDelay);
+			} else if (data.revealPending === false) {
+				clearRevealTimer();
+			}
+	
 			const didAnimate = action === 'roll_all' || action === 'roll_atk' || action === 'roll_def' || action === 'roll_one';
 			if (prefs.battleEffectsEnabled && state.battleFxKind && state.battleFxKind !== prevFx) {
-				triggerSpecialBattleEffect(state.battleFxKind, didAnimate ? 680 : 0, false);
+				triggerSpecialBattleEffect(state.battleFxKind, (didAnimate ? 680 : 0) + maxDelay, false);
 			}
 		} finally {
 			isApplyingRemoteState = false;
@@ -3996,6 +3994,26 @@
 			} catch (err) {}
 		  }
 		  list.replaceChildren(frag);
+	}
+
+	function comboRollDelay(index, maxJitterMs = 140) {
+		return index * 45 + Math.floor(Math.random() * maxJitterMs);
+	}
+	
+	function scheduleComboAnim(colors, { cancelHold = true } = {}) {
+		let maxDelay = 0;
+		colors.forEach(color => {
+			for (let i = 0; i < 3; i++) {
+				if (state[color][i] === null) continue;
+				if (cancelHold && typeof cancelDieHold === 'function') {
+					cancelDieHold(color, i, false);
+				}
+				const delay = comboRollDelay(i);
+				if (delay > maxDelay) maxDelay = delay;
+				setTimeout(() => animateDie(color, i), delay);
+			}
+		});
+		return maxDelay;
 	}
 
 	window.addEventListener('pagehide', () => {
