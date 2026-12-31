@@ -75,6 +75,10 @@
                 </svg>
                 Rolar Tudo
             </button>
+            <div id="split-roll-actions" style="display:none;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+                <button id="btn-roll-atk" type="button" class="btn btn-primary" style="background:#dc2626;color:#fff;padding:11px 8px;font-size:13px;">Rolar Ataque</button>
+                <button id="btn-roll-def" type="button" class="btn btn-primary" style="background:#eab308;color:#0f172a;padding:11px 8px;font-size:13px;">Rolar Defesa</button>
+            </div>
 
             <div class="duel-headers">
                 <span class="col-label atk">Ataque<span id="atk-player-tag"></span></span>
@@ -308,6 +312,13 @@
                     <label class="debug-toggle" for="chk-battle-effects">
                         <input id="chk-battle-effects" type="checkbox">
                         <span>Efeitos especiais de batalha</span>
+                    </label>
+                </div>
+  
+                <div class="debug-box">
+                    <label class="debug-toggle" for="chk-split-roll">
+                        <input id="chk-split-roll" type="checkbox">
+                        <span>Dividir Rolar Tudo (Ataque / Defesa na sala)</span>
                     </label>
                 </div>
 

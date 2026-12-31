@@ -248,6 +248,43 @@
 		const chkFx = document.getElementById('chk-battle-effects');
 		if (chkFx) chkFx.checked = Boolean(prefs.battleEffectsEnabled);
 	}
+  
+	const LOCK_ICON_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+
+	function setRollBtnLockVisual(btn, baseLabel, locked, reasonTitle) {
+		if (!btn) return;
+		btn.disabled = locked;
+		btn.classList.toggle('is-locked', locked);
+		btn.setAttribute('aria-disabled', String(locked));
+		btn.style.opacity = locked ? '0.52' : '';
+		btn.style.filter = locked ? 'grayscale(0.55) saturate(0.6)' : '';
+		btn.style.cursor = locked ? 'not-allowed' : '';
+		btn.title = locked ? reasonTitle : baseLabel;
+		btn.innerHTML = locked ? `${LOCK_ICON_SVG}${baseLabel}` : baseLabel;
+	}
+
+	function updateRollButtonsUI() {
+		const isSplit = Boolean(state.splitRollButtons);
+		const hasResult = Boolean(state.battleResult && state.battleResult.duelsCount > 0) || Boolean(state.sorted);
+
+		const btnAll = document.getElementById('btn-roll-all');
+		const splitWrap = document.getElementById('split-roll-actions');
+		const chkSplit = document.getElementById('chk-split-roll');
+		const btnAtk = document.getElementById('btn-roll-atk');
+		const btnDef = document.getElementById('btn-roll-def');
+
+		if (btnAll) btnAll.style.display = isSplit ? 'none' : '';
+		if (splitWrap) splitWrap.style.display = isSplit ? 'grid' : 'none';
+		if (chkSplit) chkSplit.checked = isSplit;
+
+		const lockAtk = hasResult || Boolean(state.atkRolled);
+		const lockDef = hasResult || Boolean(state.defRolled);
+		const reason = hasResult ? 'Resultado definido — use Reset' : 'Já rolado nesta rodada';
+
+		setRollBtnLockVisual(btnAll, 'Rolar Tudo', hasResult, reason);
+		setRollBtnLockVisual(btnAtk, 'Rolar Ataque', lockAtk, reason);
+		setRollBtnLockVisual(btnDef, 'Rolar Defesa', lockDef, reason);
+	}
 
 	function updateDebugUI() {
 		const chk = document.getElementById('chk-debug-log');
@@ -323,6 +360,9 @@
 			preSort: null,
 			battleResult: null,
 			battleFxKind: null,
+			splitRollButtons: false,
+			atkRolled: false,
+			defRolled: false,
 			match: defaultMatch()
 		};
 	}
@@ -423,7 +463,10 @@
 			const battleFxKind = validFxKinds.includes(rawFx)
 				? rawFx
 				: null;
-			return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, match };
+				const splitRollButtons = Boolean(parsed.splitRollButtons);
+				const atkRolled = Boolean(parsed.atkRolled);
+				const defRolled = Boolean(parsed.defRolled);
+				return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, splitRollButtons, atkRolled, defRolled, match };
 		} catch (err) {
 			return defaultState();
 		}
@@ -828,17 +871,73 @@
 		return 15 + (tradeNumber - 6) * 5;
 	}
 
+	function syncResetConfirmVisual() {
+		const active = Boolean(isResetConfirming);
+		const card = document.querySelector('.battle-card');
+		const btnReset = document.getElementById('btn-reset');
+		const rollIds = ['btn-roll-all', 'btn-roll-atk', 'btn-roll-def'];
+  
+		if (card) {
+			card.classList.toggle('reset-pending', active);
+			if (active) card.setAttribute('data-reset-confirm', '1');
+			else card.removeAttribute('data-reset-confirm');
+		}
+  
+		if (active) {
+			rollIds.forEach(id => {
+				const el = document.getElementById(id);
+				if (!el) return;
+				el.disabled = true;
+				el.setAttribute('aria-disabled', 'true');
+				el.style.opacity = '0.42';
+				el.style.pointerEvents = 'none';
+			});
+		} else {
+			rollIds.forEach(id => {
+				const el = document.getElementById(id);
+				if (!el) return;
+				el.style.pointerEvents = '';
+			});
+			updateRollButtonsUI();
+		}
+  
+		document.querySelectorAll('.die').forEach(die => {
+			die.setAttribute('aria-disabled', String(active));
+			die.style.pointerEvents = active ? 'none' : '';
+			die.style.opacity = active ? '0.65' : '';
+		});
+  
+		if (!btnReset) return;
+		if (active) {
+			btnReset.classList.add('btn-confirm-reset');
+			btnReset.setAttribute('data-confirming', '1');
+			btnReset.setAttribute('aria-pressed', 'true');
+			btnReset.style.background = '#dc2626';
+			btnReset.style.borderColor = '#fca5a5';
+			btnReset.style.color = '#ffffff';
+			btnReset.style.boxShadow = '0 0 0 3px rgba(220, 38, 38, 0.38)';
+			btnReset.title = 'Clique novamente para confirmar o reset';
+			btnReset.innerHTML = `${RESET_CONFIRM_HTML}<span style="margin-left:4px;font-size:11px;font-weight:800;">Reset?</span>`;
+		} else {
+			btnReset.classList.remove('btn-confirm-reset');
+			btnReset.removeAttribute('data-confirming');
+			btnReset.removeAttribute('aria-pressed');
+			btnReset.style.background = '';
+			btnReset.style.borderColor = '';
+			btnReset.style.color = '';
+			btnReset.style.boxShadow = '';
+			btnReset.title = 'Resetar dados';
+		}
+	}
+  
 	function clearResetConfirm() {
 		if (resetConfirmTimer) {
 			clearTimeout(resetConfirmTimer);
 			resetConfirmTimer = null;
 		}
 		isResetConfirming = false;
-		const btn = document.getElementById('btn-reset');
-		if (btn) {
-			btn.classList.remove('btn-confirm-reset');
-			btn.innerHTML = RESET_DEFAULT_HTML;
-		}
+		syncResetConfirmVisual();
+		updateResetButtonState();
 	}
 
 	function clearRollAllConfirm() {
@@ -850,8 +949,8 @@
 		const btn = document.getElementById('btn-roll-all');
 		if (btn) {
 			btn.classList.remove('btn-confirm-reset');
-			btn.innerHTML = ROLL_ALL_DEFAULT_HTML;
 		}
+		updateRollButtonsUI();
 	}
 
 	function clearMatchEndConfirm() {
@@ -1558,6 +1657,7 @@
 		prevLossMarkers.atk = [...nextLossMarkers.atk];
 		prevLossMarkers.def = [...nextLossMarkers.def];
 		updateResetButtonState();
+  		if (isResetConfirming) syncResetConfirmVisual();
 		if (lockedResult && lockedResult.duelsCount > 0 && state.battleFxKind && prefs.battleEffectsEnabled) {
 			applyCrackedDice(state.battleFxKind);
 		} else {
@@ -1574,7 +1674,7 @@
 		};
 		if (atkTagEl) atkTagEl.innerHTML = renderColTag(state.atkActor);
 		if (defTagEl) defTagEl.innerHTML = renderColTag(state.defActor);
-		
+		updateRollButtonsUI();
 	}
 	
 	function isRoomNetworkReady() {
@@ -1724,6 +1824,8 @@
 		state.battleResult = computeBattleResult(sortedRed, sortedYellow);
 		playSound('sort');
 		logAction('sort');
+		state.atkRolled = true;
+  		state.defRolled = true;
 		saveState();
 		renderDice();
 		triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 0);
@@ -1745,21 +1847,13 @@
 			return;
 		}
 
-		if (!isRollAllConfirming) {
-			playSound('warn');
-			isRollAllConfirming = true;
-			const btn = document.getElementById('btn-roll-all');
-			btn.classList.add('btn-confirm-reset');
-			btn.innerHTML = ROLL_ALL_CONFIRM_HTML;
-
-			rollAllConfirmTimer = setTimeout(() => {
-				clearRollAllConfirm();
-			}, 3000);
+		clearAllConfirms();
+		if (!ensureMatchActiveForRoll()) return;
+		if (state.sorted || (state.battleResult && state.battleResult.duelsCount > 0)) {
+			playSound('lock');
+			showToast('Batalha já concluída — clique em Reset');
 			return;
 		}
-
-		clearRollAllConfirm();
-		if (!ensureMatchActiveForRoll()) return;
 		hideBattleFxOverlay();
 		recordBattleSnapshot('roll_all');
 		state.atkActor = getMyIdentity();
@@ -1778,6 +1872,8 @@
 		state.battleResult = computeBattleResult(state.red, state.yellow);
 		logAction('rollAll');
 		lastSyncAction = 'roll_all';
+		state.atkRolled = true;
+		state.defRolled = true;
 		saveState();
 		renderDice();
 
@@ -1790,21 +1886,88 @@
 		triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680);
 	}
 
+	function rollSide(color) {
+		clearAllConfirms();
+		if (!ensureNetworkReadyForRoll(true)) return;
+		if (!ensureMatchActiveForRoll()) return;
+
+		const hasResult = Boolean(state.battleResult && state.battleResult.duelsCount > 0) || Boolean(state.sorted);
+		if (hasResult) {
+			playSound('lock');
+			showToast('Resultado já definido — clique em Reset');
+			return;
+		}
+		if (color === 'red' && state.atkRolled) {
+			playSound('lock');
+			showToast('Ataque já rolado — use Ordenar ou Reset');
+			return;
+		}
+		if (color === 'yellow' && state.defRolled) {
+			playSound('lock');
+			showToast('Defesa já rolada — use Ordenar ou Reset');
+			return;
+		}
+
+		hideBattleFxOverlay();
+		if (specialFxTimer) {
+			clearTimeout(specialFxTimer);
+			specialFxTimer = null;
+		}
+
+		const newVals = sortDescNullsLast([rollDieFair(), rollDieFair(), rollDieFair()]);
+		const otherColor = color === 'red' ? 'yellow' : 'red';
+		const otherHasAny = state[otherColor].some(v => v !== null);
+		const me = getMyIdentity();
+
+		playSound('rollAll');
+		state[color] = newVals;
+		if (otherHasAny) {
+			state[otherColor] = sortDescNullsLast(state[otherColor]);
+			state.sorted = true;
+			state.battleResult = computeBattleResult(state.red, state.yellow);
+		} else {
+			state.sorted = false;
+			state.battleResult = null;
+		}
+		state.unsortedView = false;
+		state.preSort = null;
+		state.battleFxKind = null;
+
+		if (color === 'red') state.atkActor = me;
+		else state.defActor = me;
+
+		logAction('rollSide', `${color}=[${newVals.join(',')}]`);
+		lastSyncAction = color === 'red' ? 'roll_atk' : 'roll_def';
+		if (color === 'red') state.atkRolled = true;
+		else state.defRolled = true;
+		saveState();
+		renderDice();
+
+		for (let i = 0; i < 3; i++) {
+			cancelDieHold(color, i, false);
+			animateDie(color, i);
+		}
+
+		if (state.battleResult) {
+			triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680);
+		}
+	}
+
 	function handleResetDice() {
 		clearRollAllConfirm();
 		clearMatchEndConfirm();
 		const anyActive = [...state.red, ...state.yellow].some(v => v !== null);
 		if (!anyActive) return;
-
+  
+		// Exige confirmação em 2 cliques (vale tanto no modo padrão quanto no dividido)
 		if (!isResetConfirming) {
 			playSound('warn');
 			isResetConfirming = true;
-			const btn = document.getElementById('btn-reset');
-			btn.classList.add('btn-confirm-reset');
-			btn.innerHTML = RESET_CONFIRM_HTML;
-
+			syncResetConfirmVisual();
+  
 			resetConfirmTimer = setTimeout(() => {
 				clearResetConfirm();
+				updateResetButtonState();
 			}, 3000);
 			return;
 		}
@@ -1839,6 +2002,8 @@
 		state.preSort = null;
 		state.battleFxKind = null;
 		state.battleResult = null;
+		state.atkRolled = false;
+  		state.defRolled = false;
 		logAction('resetDice');
 		saveState();
 		renderDice();
@@ -2228,8 +2393,26 @@
 		}
 	}
 
+	// Bloqueia rolagem/dados enquanto aguarda a 2ª confirmação do Reset
+	document.addEventListener('pointerdown', (e) => {
+		if (!isResetConfirming) return;
+		const target = e.target instanceof Element ? e.target : null;
+		if (!target) return;
+		if (target.closest('#btn-reset')) return;
+		if (target.closest('#btn-roll-all, #btn-roll-atk, #btn-roll-def, .die')) {
+			e.preventDefault();
+			e.stopPropagation();
+			playSound('lock');
+			showToast('Confirme ou aguarde para cancelar o Reset');
+		}
+	}, true);
+  
 	// Listeners dos botões de dados
 	document.getElementById('btn-roll-all').addEventListener('click', handleRollAll);
+	const btnRollAtk = document.getElementById('btn-roll-atk');
+	const btnRollDef = document.getElementById('btn-roll-def');
+	if (btnRollAtk) btnRollAtk.addEventListener('click', () => rollSide('red'));
+	if (btnRollDef) btnRollDef.addEventListener('click', () => rollSide('yellow'));
 	const btnSortEl = document.getElementById('btn-sort');
 	btnSortEl.addEventListener('pointerdown', (e) => {
 		if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
@@ -2413,6 +2596,7 @@
 			clearAllConfirms();
 			playSound('turn');
 			updateBattleEffectsUI();
+			updateRollButtonsUI();
 			updateDebugUI();
 			settingsModal.classList.add('open');
 		});
@@ -2444,6 +2628,19 @@
 			});
 		}
 		updateBattleEffectsUI();
+		const chkSplitRoll = document.getElementById('chk-split-roll');
+		if (chkSplitRoll) {
+			chkSplitRoll.addEventListener('change', () => {
+				const nextVal = chkSplitRoll.checked;
+				clearAllConfirms();
+				state.splitRollButtons = nextVal;
+				playSound('turn');
+				saveState();
+				updateRollButtonsUI();
+				showToast(state.splitRollButtons ? 'Botões divididos (Ataque / Defesa)' : 'Botão único (Rolar Tudo)');
+			});
+		}
+		updateRollButtonsUI();
 
 		//Parte 3/3 (linhas 2399–3586)
 		const DEMO_SCENARIOS = {
@@ -2819,6 +3016,9 @@
 			preSort: state.preSort,
 			battleResult: state.battleResult,
 			battleFxKind: state.battleFxKind,
+			splitRollButtons: Boolean(state.splitRollButtons),
+			atkRolled: Boolean(state.atkRolled),
+			defRolled: Boolean(state.defRolled),
 			match: state.match
 		};
 	}
@@ -2840,6 +3040,9 @@
 			state.preSort = data.preSort || null;
 			state.battleResult = data.battleResult || null;
 			state.battleFxKind = data.battleFxKind || null;
+			if ('splitRollButtons' in data) state.splitRollButtons = Boolean(data.splitRollButtons);
+			if ('atkRolled' in data) state.atkRolled = Boolean(data.atkRolled);
+  			if ('defRolled' in data) state.defRolled = Boolean(data.defRolled);
 			const normalizeActor = (a) => {
 				if (!a || typeof a !== 'object') return null;
 				const color = a.color && ARMY_COLORS[a.color] ? a.color : null;
@@ -2868,6 +3071,12 @@
 						if (state[c][i] !== null) animateDie(c, i);
 					}
 				});
+			} else if (action === 'roll_atk' || action === 'roll_def') {
+				const targetColor = action === 'roll_atk' ? 'red' : 'yellow';
+				playSound('rollAll');
+				for (let i = 0; i < 3; i++) {
+					if (state[targetColor][i] !== null) animateDie(targetColor, i);
+				}
 			} else if (action === 'roll_one') {
 				const changedSlots = [];
 				for (let i = 0; i < 3; i++) {
@@ -2880,7 +3089,7 @@
 				}
 			}
 
-			const didAnimate = action === 'roll_all' || action === 'roll_one';
+			const didAnimate = action === 'roll_all' || action === 'roll_atk' || action === 'roll_def' || action === 'roll_one';
 			if (prefs.battleEffectsEnabled && state.battleFxKind && state.battleFxKind !== prevFx) {
 				triggerSpecialBattleEffect(state.battleFxKind, didAnimate ? 650 : 0, false);
 			}
