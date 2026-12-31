@@ -279,14 +279,17 @@
 		const isSplit = Boolean(state.splitRollButtons);
 		const hasResult = Boolean(state.battleResult && state.battleResult.duelsCount > 0) || Boolean(state.sorted);
 
+		const mode = state.rollButtonMode || (state.splitRollButtons ? 'split' : 'all');
 		const btnAll = document.getElementById('btn-roll-all');
 		const splitWrap = document.getElementById('split-roll-actions');
+		const sel = document.getElementById('sel-roll-button-mode');
 		const chkSplit = document.getElementById('chk-split-roll');
 		const btnAtk = document.getElementById('btn-roll-atk');
 		const btnDef = document.getElementById('btn-roll-def');
 
-		if (btnAll) btnAll.style.display = isSplit ? 'none' : '';
-		if (splitWrap) splitWrap.style.display = isSplit ? 'grid' : 'none';
+		if (btnAll) btnAll.style.display = mode === 'all' ? '' : 'none';
+		if (splitWrap) splitWrap.style.display = mode === 'split' ? 'grid' : 'none';
+		if (sel) sel.value = mode;
 		if (chkSplit) chkSplit.checked = isSplit;
 
 		const manualAtk = Boolean(state.manualAtkRolled);
@@ -300,10 +303,10 @@
 			: 'Dados sorteados manualmente — conclua ou use Reset';
 		const reasonAtk = hasResult
 			? 'Resultado definido — use Reset'
-			: 'Ataque já sorteado — use Ordenar ou Reset';
+			: 'Ataque já sorteado — use Batalhar ou Reset';
 		const reasonDef = hasResult
 			? 'Resultado definido — use Reset'
-			: 'Defesa já sorteada — use Ordenar ou Reset';
+			: 'Defesa já sorteada — use Batalhar ou Reset';
 
 		setRollBtnLockVisual(btnAll, 'Rolar Tudo', lockAll, reasonAll);
 		setRollBtnLockVisual(btnAtk, 'Rolar Ataque', lockAtk, reasonAtk);
@@ -1139,7 +1142,7 @@
 		if (state.sorted) {
 			playSound('lock');
 			triggerLockShake(color, index);
-			showToast('Batalha travada — use Desordenar ou Resetar');
+			showToast('Batalha travada — use Resetar');
 			return;
 		}
 
@@ -1707,7 +1710,7 @@
 					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M20 6 9 17l-5-5"/>
 					</svg>
-					Ordenado
+					Batalha travada
 				`;
 				btnSort.setAttribute('aria-label', 'Dados já ordenados pelo Rolar Tudo');
 			} else {
@@ -1718,9 +1721,9 @@
 					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
 						<path d="M3 6h13M3 12h9M3 18h6M19 6v12m0 0l-3-3m3 3l3-3"/>
 					</svg>
-					Ordenar
+					Batalhar
 				`;
-				btnSort.setAttribute('aria-label', 'Ordenar dados');
+				btnSort.setAttribute('aria-label', 'Batalhar');
 			}
 		}
 
@@ -1979,12 +1982,12 @@
 		}
 		if (color === 'red' && (state.atkRolled || state.manualAtkRolled)) {
 			playSound('lock');
-			showToast('Ataque já sorteado — use Ordenar ou Reset');
+			showToast('Ataque já sorteado — use Batalhar ou Reset');
 			return;
 		}
 		if (color === 'yellow' && (state.defRolled || state.manualDefRolled)) {
 			playSound('lock');
-			showToast('Defesa já sorteada — use Ordenar ou Reset');
+			showToast('Defesa já sorteada — use Batalhar ou Reset');
 			return;
 		}
 
@@ -2757,16 +2760,22 @@
 			});
 		}
 		updateBattleEffectsUI();
-		const chkSplitRoll = document.getElementById('chk-split-roll');
-		if (chkSplitRoll) {
-			chkSplitRoll.addEventListener('change', () => {
-				const nextVal = chkSplitRoll.checked;
+		const selRollMode = document.getElementById('sel-roll-button-mode');
+		if (selRollMode) {
+			selRollMode.addEventListener('change', () => {
+				const mode = selRollMode.value;
 				clearAllConfirms();
-				state.splitRollButtons = nextVal;
+				state.rollButtonMode = mode;
+				state.splitRollButtons = mode === 'split';
 				playSound('turn');
 				saveState();
 				updateRollButtonsUI();
-				showToast(state.splitRollButtons ? 'Botões divididos (Ataque / Defesa)' : 'Botão único (Rolar Tudo)');
+				const labels = {
+					all: 'Modo: Rolar tudo',
+					split: 'Modo: Rolar Ataque/Defesa',
+					hidden: 'Botão de rolagem ocultado'
+				};
+				if (labels[mode]) showToast(labels[mode]);
 			});
 		}
 		updateRollButtonsUI();

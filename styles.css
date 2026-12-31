@@ -239,6 +239,8 @@ body {
     align-items: center;
     gap: 10px;
     margin-bottom: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(51, 65, 85, 0.7);
     text-align: center;
 }
 
