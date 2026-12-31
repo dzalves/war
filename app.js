@@ -2434,12 +2434,12 @@
 						clearTimeout(specialFxTimer);
 						specialFxTimer = null;
 					}
-					state.battleFxKind = null;
+					hideBattleFxOverlay();
 					applyCrackedDice(null);
-					saveState();
 				}
 				savePrefs(prefs);
 				updateBattleEffectsUI();
+				renderDice();
 				showToast(prefs.battleEffectsEnabled ? 'Efeito de batalha ativado' : 'Efeito de batalha desativado');
 			});
 		}
@@ -2881,7 +2881,7 @@
 			}
 
 			const didAnimate = action === 'roll_all' || action === 'roll_one';
-			if (state.battleFxKind && state.battleFxKind !== prevFx) {
+			if (prefs.battleEffectsEnabled && state.battleFxKind && state.battleFxKind !== prevFx) {
 				triggerSpecialBattleEffect(state.battleFxKind, didAnimate ? 650 : 0, false);
 			}
 		} finally {
