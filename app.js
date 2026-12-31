@@ -263,7 +263,19 @@
 		btn.innerHTML = locked ? `${LOCK_ICON_SVG}${baseLabel}` : baseLabel;
 	}
 
+	function syncManualRollFlags() {
+		const hasRed = Array.isArray(state.red) && state.red.some(v => v !== null);
+		const hasYellow = Array.isArray(state.yellow) && state.yellow.some(v => v !== null);
+		if (!hasRed) state.manualAtkRolled = false;
+		if (!hasYellow) state.manualDefRolled = false;
+		if (!hasRed && !hasYellow) {
+			state.atkRolled = false;
+			state.defRolled = false;
+		}
+	}
+  
 	function updateRollButtonsUI() {
+		syncManualRollFlags();
 		const isSplit = Boolean(state.splitRollButtons);
 		const hasResult = Boolean(state.battleResult && state.battleResult.duelsCount > 0) || Boolean(state.sorted);
 
@@ -277,13 +289,25 @@
 		if (splitWrap) splitWrap.style.display = isSplit ? 'grid' : 'none';
 		if (chkSplit) chkSplit.checked = isSplit;
 
-		const lockAtk = hasResult || Boolean(state.atkRolled);
-		const lockDef = hasResult || Boolean(state.defRolled);
-		const reason = hasResult ? 'Resultado definido — use Reset' : 'Já rolado nesta rodada';
+		const manualAtk = Boolean(state.manualAtkRolled);
+		const manualDef = Boolean(state.manualDefRolled);
+		const lockAll = hasResult || manualAtk || manualDef;
+		const lockAtk = hasResult || Boolean(state.atkRolled) || manualAtk;
+		const lockDef = hasResult || Boolean(state.defRolled) || manualDef;
 
-		setRollBtnLockVisual(btnAll, 'Rolar Tudo', hasResult, reason);
-		setRollBtnLockVisual(btnAtk, 'Rolar Ataque', lockAtk, reason);
-		setRollBtnLockVisual(btnDef, 'Rolar Defesa', lockDef, reason);
+		const reasonAll = hasResult
+			? 'Resultado definido — use Reset'
+			: 'Dados sorteados manualmente — conclua ou use Reset';
+		const reasonAtk = hasResult
+			? 'Resultado definido — use Reset'
+			: 'Ataque já sorteado — use Ordenar ou Reset';
+		const reasonDef = hasResult
+			? 'Resultado definido — use Reset'
+			: 'Defesa já sorteada — use Ordenar ou Reset';
+
+		setRollBtnLockVisual(btnAll, 'Rolar Tudo', lockAll, reasonAll);
+		setRollBtnLockVisual(btnAtk, 'Rolar Ataque', lockAtk, reasonAtk);
+		setRollBtnLockVisual(btnDef, 'Rolar Defesa', lockDef, reasonDef);
 	}
 
 	function updateDebugUI() {
@@ -363,6 +387,8 @@
 			splitRollButtons: false,
 			atkRolled: false,
 			defRolled: false,
+			manualAtkRolled: false,
+			manualDefRolled: false,
 			match: defaultMatch()
 		};
 	}
@@ -463,10 +489,12 @@
 			const battleFxKind = validFxKinds.includes(rawFx)
 				? rawFx
 				: null;
-				const splitRollButtons = Boolean(parsed.splitRollButtons);
-				const atkRolled = Boolean(parsed.atkRolled);
-				const defRolled = Boolean(parsed.defRolled);
-				return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, splitRollButtons, atkRolled, defRolled, match };
+			const splitRollButtons = Boolean(parsed.splitRollButtons);
+			const atkRolled = Boolean(parsed.atkRolled);
+			const defRolled = Boolean(parsed.defRolled);
+			const manualAtkRolled = Boolean(parsed.manualAtkRolled);
+			const manualDefRolled = Boolean(parsed.manualDefRolled);
+			return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, splitRollButtons, atkRolled, defRolled, manualAtkRolled, manualDefRolled, match };
 		} catch (err) {
 			return defaultState();
 		}
@@ -1740,6 +1768,8 @@
 		hideBattleFxOverlay();
 		playSound('die');
 		state[color][index] = rollDieFair();
+  		if (color === 'red') state.manualAtkRolled = true;
+  		else state.manualDefRolled = true;
 		const rolledVal = state[color][index];
 		state.sorted = false;
 		state.unsortedView = false;
@@ -1854,6 +1884,12 @@
 			showToast('Batalha já concluída — clique em Reset');
 			return;
 		}
+		if (state.manualAtkRolled || state.manualDefRolled) {
+			playSound('lock');
+			showToast('Dados sorteados manualmente — conclua ou clique em Reset');
+			return;
+		}
+	
 		hideBattleFxOverlay();
 		recordBattleSnapshot('roll_all');
 		state.atkActor = getMyIdentity();
@@ -1897,14 +1933,14 @@
 			showToast('Resultado já definido — clique em Reset');
 			return;
 		}
-		if (color === 'red' && state.atkRolled) {
+		if (color === 'red' && (state.atkRolled || state.manualAtkRolled)) {
 			playSound('lock');
-			showToast('Ataque já rolado — use Ordenar ou Reset');
+			showToast('Ataque já sorteado — use Ordenar ou Reset');
 			return;
 		}
-		if (color === 'yellow' && state.defRolled) {
+		if (color === 'yellow' && (state.defRolled || state.manualDefRolled)) {
 			playSound('lock');
-			showToast('Defesa já rolada — use Ordenar ou Reset');
+			showToast('Defesa já sorteada — use Ordenar ou Reset');
 			return;
 		}
 
@@ -2003,7 +2039,9 @@
 		state.battleFxKind = null;
 		state.battleResult = null;
 		state.atkRolled = false;
-  		state.defRolled = false;
+		state.defRolled = false;
+		state.manualAtkRolled = false;
+		state.manualDefRolled = false;
 		logAction('resetDice');
 		saveState();
 		renderDice();
@@ -3019,6 +3057,8 @@
 			splitRollButtons: Boolean(state.splitRollButtons),
 			atkRolled: Boolean(state.atkRolled),
 			defRolled: Boolean(state.defRolled),
+			manualAtkRolled: Boolean(state.manualAtkRolled),
+			manualDefRolled: Boolean(state.manualDefRolled),
 			match: state.match
 		};
 	}
@@ -3042,7 +3082,10 @@
 			state.battleFxKind = data.battleFxKind || null;
 			if ('splitRollButtons' in data) state.splitRollButtons = Boolean(data.splitRollButtons);
 			if ('atkRolled' in data) state.atkRolled = Boolean(data.atkRolled);
-  			if ('defRolled' in data) state.defRolled = Boolean(data.defRolled);
+			if ('defRolled' in data) state.defRolled = Boolean(data.defRolled);
+			if ('manualAtkRolled' in data) state.manualAtkRolled = Boolean(data.manualAtkRolled);
+			if ('manualDefRolled' in data) state.manualDefRolled = Boolean(data.manualDefRolled);
+			syncManualRollFlags();
 			const normalizeActor = (a) => {
 				if (!a || typeof a !== 'object') return null;
 				const color = a.color && ARMY_COLORS[a.color] ? a.color : null;
