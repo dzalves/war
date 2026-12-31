@@ -4028,6 +4028,33 @@
 				});
 			}
 
+			function renderChangelog() {
+				  const list = document.querySelector('#changelog-modal .changelog-list');
+				  const items = Array.isArray(window.WAR_CHANGELOG) ? window.WAR_CHANGELOG : [];
+				  if (!list || !items.length) return;
+				
+				  const frag = document.createDocumentFragment();
+				  for (let i = 0; i < items.length; i++) {
+					const entry = items[i];
+					try {
+					  const div = document.createElement('div');
+					  div.className = 'changelog-item';
+				
+					  const strong = document.createElement('strong');
+					  strong.textContent = entry.version;
+				
+					  const body = document.createElement('span');
+					  body.innerHTML = entry.html;
+				
+					  div.append(strong, body);
+					  frag.appendChild(div);
+					} catch (err) {
+					  console.error('Erro no item', i, entry?.version, err);
+					}
+				  }
+				  list.replaceChildren(frag);
+			}
+
 			window.addEventListener('pagehide', () => {
 				if (isRoomHost) {
 					notifyHostClosing();
@@ -4039,34 +4066,8 @@
             renderBattleHistory();
             renderTrades();
             renderMatch();
+			renderChangelog();
         })();
-
-		function renderChangelog() {
-			  const list = document.querySelector('#changelog-modal .changelog-list');
-			  const items = Array.isArray(window.WAR_CHANGELOG) ? window.WAR_CHANGELOG : [];
-			  if (!list || !items.length) return;
-			
-			  const frag = document.createDocumentFragment();
-			  for (let i = 0; i < items.length; i++) {
-				const entry = items[i];
-				try {
-				  const div = document.createElement('div');
-				  div.className = 'changelog-item';
-			
-				  const strong = document.createElement('strong');
-				  strong.textContent = entry.version;
-			
-				  const body = document.createElement('span');
-				  body.innerHTML = entry.html;
-			
-				  div.append(strong, body);
-				  frag.appendChild(div);
-				} catch (err) {
-				  console.error('Erro no item', i, entry?.version, err);
-				}
-			  }
-			  list.replaceChildren(frag);
-		}
     </script>
 </body>
 </html>
