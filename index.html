@@ -4048,9 +4048,7 @@
 				
 					  div.append(strong, body);
 					  frag.appendChild(div);
-					} catch (err) {
-					  console.error('Erro no item', i, entry?.version, err);
-					}
+					} catch (err) {}
 				  }
 				  list.replaceChildren(frag);
 			}
