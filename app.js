@@ -493,11 +493,14 @@
 				? rawFx
 				: null;
 			const splitRollButtons = Boolean(parsed.splitRollButtons);
+			const rollButtonMode = ['all', 'split', 'hidden'].includes(parsed.rollButtonMode)
+				? parsed.rollButtonMode
+				: (parsed.splitRollButtons ? 'split' : 'all');
 			const atkRolled = Boolean(parsed.atkRolled);
 			const defRolled = Boolean(parsed.defRolled);
 			const manualAtkRolled = Boolean(parsed.manualAtkRolled);
 			const manualDefRolled = Boolean(parsed.manualDefRolled);
-			return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, splitRollButtons, atkRolled, defRolled, manualAtkRolled, manualDefRolled, match };
+			return { playerColor, playerNick, atkActor, defActor, lastResetColor, red, yellow, trades, battleHistory, sorted, unsortedView, preSort: validPreSort, battleResult: validBattleResult, battleFxKind, splitRollButtons, rollButtonMode, atkRolled, defRolled, manualAtkRolled, manualDefRolled, match };
 		} catch (err) {
 			return defaultState();
 		}
@@ -3156,6 +3159,7 @@
 			revealPending: Boolean(isRevealPending),
 			battleFxKind: state.battleFxKind,
 			splitRollButtons: Boolean(state.splitRollButtons),
+			rollButtonMode: state.rollButtonMode || (state.splitRollButtons ? 'split' : 'all'),
 			atkRolled: Boolean(state.atkRolled),
 			defRolled: Boolean(state.defRolled),
 			manualAtkRolled: Boolean(state.manualAtkRolled),
@@ -3181,7 +3185,14 @@
 			state.preSort = data.preSort || null;
 			state.battleResult = data.battleResult || null;
 			state.battleFxKind = data.battleFxKind || null;
-			if ('splitRollButtons' in data) state.splitRollButtons = Boolean(data.splitRollButtons);
+			if ('rollButtonMode' in data) {
+				const mode = ['all', 'split', 'hidden'].includes(data.rollButtonMode) ? data.rollButtonMode : 'all';
+				state.rollButtonMode = mode;
+				state.splitRollButtons = mode === 'split';
+			} else if ('splitRollButtons' in data) {
+				state.splitRollButtons = Boolean(data.splitRollButtons);
+				state.rollButtonMode = state.splitRollButtons ? 'split' : 'all';
+			}
 			if ('atkRolled' in data) state.atkRolled = Boolean(data.atkRolled);
 			if ('defRolled' in data) state.defRolled = Boolean(data.defRolled);
 			if ('manualAtkRolled' in data) state.manualAtkRolled = Boolean(data.manualAtkRolled);
@@ -3221,6 +3232,7 @@
 			renderBattleHistory();
 			renderTrades();
 			renderMatch();
+			updateRollButtonsUI();
 
 			if (action === 'roll_all') {
 				playSound('rollAll');
