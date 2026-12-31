@@ -3538,6 +3538,11 @@
 		});
 	}
 
+	function updateRoomStatusText(text) {
+	    const el = document.getElementById('room-status-display');
+	    if (el) el.textContent = text;
+	}
+
 	function renderChangelog() {
 		  const list = document.querySelector('#changelog-modal .changelog-list');
 		  const items = Array.isArray(window.WAR_CHANGELOG) ? window.WAR_CHANGELOG : [];
