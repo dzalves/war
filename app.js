@@ -1300,6 +1300,26 @@
 	}
 
 	let specialFxTimer = null;
+	let isRevealPending = false;
+	let revealResultTimer = null;
+
+	function clearRevealTimer() {
+		if (revealResultTimer) {
+			clearTimeout(revealResultTimer);
+			revealResultTimer = null;
+		}
+		isRevealPending = false;
+	}
+
+	function scheduleResultReveal(delayMs = 620) {
+		if (revealResultTimer) clearTimeout(revealResultTimer);
+		isRevealPending = true;
+		revealResultTimer = setTimeout(() => {
+			revealResultTimer = null;
+			isRevealPending = false;
+			renderDice();
+		}, delayMs);
+	}
 
 	function getSpecialOutcome(res) {
 		if (!res || res.duelsCount < 1 || !Array.isArray(res.duels)) return null;
@@ -1540,6 +1560,7 @@
 		rowsContainer.innerHTML = '';
 
 		const lockedResult = state.battleResult;
+		const showBattleResult = Boolean(lockedResult && lockedResult.duelsCount > 0) && !isRevealPending;
 		const isUnsortedView = Boolean(state.unsortedView);
 		const nextLossMarkers = {
 			atk: [false, false, false],
@@ -1558,7 +1579,7 @@
 			let badgeClass = 'duel-badge';
 			let badgeText = 'vs';
 
-			const d = (!isUnsortedView && lockedResult && lockedResult.duels) ? lockedResult.duels[i] : null;
+			const d = (!isUnsortedView && showBattleResult && lockedResult.duels) ? lockedResult.duels[i] : null;
 			if (d) {
 				if (d.atkWon) {
 					badgeClass = 'duel-badge atk-win';
@@ -1612,7 +1633,7 @@
 
 		const specialPill = document.getElementById('result-special-pill');
 		banner.classList.remove('fx-massacre', 'fx-blindado', 'fx-blitzkrieg', 'fx-muralha', 'fx-fiasco', 'fx-esmagadora', 'fx-davi', 'fx-milagre', 'fx-humilhacao', 'fx-conquista', 'fx-stalingrado');
-		if (lockedResult && lockedResult.duelsCount > 0) {
+		if (showBattleResult) {
 			banner.classList.add('show');
 			if (state.battleFxKind && prefs.battleEffectsEnabled && BATTLE_FX_META[state.battleFxKind]) {
 				banner.classList.add(BATTLE_FX_META[state.battleFxKind].bannerClass);
@@ -1685,13 +1706,13 @@
 		prevLossMarkers.atk = [...nextLossMarkers.atk];
 		prevLossMarkers.def = [...nextLossMarkers.def];
 		updateResetButtonState();
-  		if (isResetConfirming) syncResetConfirmVisual();
-		if (lockedResult && lockedResult.duelsCount > 0 && state.battleFxKind && prefs.battleEffectsEnabled) {
+		if (isResetConfirming) syncResetConfirmVisual();
+		if (showBattleResult && state.battleFxKind && prefs.battleEffectsEnabled) {
 			applyCrackedDice(state.battleFxKind);
 		} else {
 			applyCrackedDice(null);
 		}
-		
+
 		const atkTagEl = document.getElementById('atk-player-tag');
 		const defTagEl = document.getElementById('def-player-tag');
 		const renderColTag = (actor) => {
@@ -1910,6 +1931,7 @@
 		lastSyncAction = 'roll_all';
 		state.atkRolled = true;
 		state.defRolled = true;
+		isRevealPending = true;
 		saveState();
 		renderDice();
 
@@ -1919,6 +1941,7 @@
 				animateDie(color, i);
 			}
 		});
+		scheduleResultReveal(620);
 		triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680);
 	}
 
@@ -1976,6 +1999,9 @@
 		lastSyncAction = color === 'red' ? 'roll_atk' : 'roll_def';
 		if (color === 'red') state.atkRolled = true;
 		else state.defRolled = true;
+		if (state.battleResult) {
+			isRevealPending = true;
+		}
 		saveState();
 		renderDice();
 
@@ -1985,6 +2011,7 @@
 		}
 
 		if (state.battleResult) {
+			scheduleResultReveal(620);
 			triggerSpecialBattleEffect(getSpecialOutcome(state.battleResult), 680);
 		}
 	}
@@ -1992,6 +2019,7 @@
 	function handleResetDice() {
 		clearRollAllConfirm();
 		clearMatchEndConfirm();
+		clearRevealTimer();
 		const anyActive = [...state.red, ...state.yellow].some(v => v !== null);
 		if (!anyActive) return;
   
@@ -3053,6 +3081,7 @@
 			unsortedView: state.unsortedView,
 			preSort: state.preSort,
 			battleResult: state.battleResult,
+			revealPending: Boolean(isRevealPending),
 			battleFxKind: state.battleFxKind,
 			splitRollButtons: Boolean(state.splitRollButtons),
 			atkRolled: Boolean(state.atkRolled),
@@ -3102,6 +3131,20 @@
 			}
 
 			saveState();
+
+			const hasRemoteDice =
+				(Array.isArray(state.red) && state.red.some(v => v !== null)) ||
+				(Array.isArray(state.yellow) && state.yellow.some(v => v !== null));
+			const isRollAction = action === 'roll_all' || action === 'roll_atk' || action === 'roll_def';
+
+			if (!hasRemoteDice || !state.battleResult) {
+				clearRevealTimer();
+			} else if (data.revealPending && isRollAction) {
+				scheduleResultReveal(680);
+			} else if (data.revealPending === false) {
+				clearRevealTimer();
+			}
+
 			renderDice();
 			renderBattleHistory();
 			renderTrades();
@@ -3134,7 +3177,7 @@
 
 			const didAnimate = action === 'roll_all' || action === 'roll_atk' || action === 'roll_def' || action === 'roll_one';
 			if (prefs.battleEffectsEnabled && state.battleFxKind && state.battleFxKind !== prevFx) {
-				triggerSpecialBattleEffect(state.battleFxKind, didAnimate ? 650 : 0, false);
+				triggerSpecialBattleEffect(state.battleFxKind, didAnimate ? 680 : 0, false);
 			}
 		} finally {
 			isApplyingRemoteState = false;
